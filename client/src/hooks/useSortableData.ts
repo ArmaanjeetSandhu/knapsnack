@@ -1,11 +1,6 @@
 import { useMemo, useState } from "react";
 
-import type { SortDirection } from "../lib/resultsHelpers";
-
-export interface SortConfig {
-  key: string | null;
-  direction: SortDirection;
-}
+import { sortByConfig, type SortConfig } from "../lib/resultsHelpers";
 
 export interface UseSortableDataReturn<T> {
   sortedItems: T[];
@@ -16,26 +11,17 @@ export interface UseSortableDataReturn<T> {
 
 export const useSortableData = <T>(
   items: T[],
-  getSortValue: (item: T, key: string) => string | number,
+  getSortValue: (item: T, key: string) => string | number | null | undefined,
   config: SortConfig | null = null,
 ): UseSortableDataReturn<T> => {
   const [sortConfig, setSortConfig] = useState<SortConfig>(
     config ?? { key: null, direction: "ascending" },
   );
 
-  const sortedItems = useMemo(() => {
-    const key = sortConfig.key;
-    if (!key) return [...items];
-
-    return [...items].sort((a, b) => {
-      const aValue = getSortValue(a, key);
-      const bValue = getSortValue(b, key);
-
-      if (aValue < bValue) return sortConfig.direction === "ascending" ? -1 : 1;
-      if (aValue > bValue) return sortConfig.direction === "ascending" ? 1 : -1;
-      return 0;
-    });
-  }, [items, sortConfig, getSortValue]);
+  const sortedItems = useMemo(
+    () => sortByConfig(items, sortConfig, getSortValue),
+    [items, sortConfig, getSortValue],
+  );
 
   const requestSort = (key: string): void => {
     setSortConfig((prev) => ({

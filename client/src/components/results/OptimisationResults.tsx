@@ -23,11 +23,11 @@ import {
   VITAMINS_CONFIG,
   type NutrientConfig,
 } from "../../config/nutrientData";
+import { useSortableData } from "../../hooks/useSortableData";
 import {
   bankersRound,
   calculateConsistentResults,
   formatValue,
-  sortItems,
 } from "../../lib/resultsHelpers";
 import BlinkingDot from "../common/BlinkingDot";
 import handleExportCSV from "../ExportHandler";
@@ -46,8 +46,10 @@ import {
 } from "../ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
 
-import type { SortConfig } from "../../hooks/useSortableData";
-import type { OptimisationApiResult } from "../../lib/resultsHelpers";
+import type {
+  OptimisationApiResult,
+  ResultItem,
+} from "../../lib/resultsHelpers";
 import type { NutrientMap, FoodItem } from "../../services/api";
 
 interface NutrientGoalsShape {
@@ -96,6 +98,26 @@ const SimpleNutrientCards = ({ nutrients }: { nutrients: MacroNutrient[] }) => (
   </div>
 );
 
+const getPortionSortValue = (
+  item: ResultItem,
+  key: string,
+): string | number => {
+  switch (key) {
+    case "food":
+      return item.food.toLowerCase();
+    case "servingSize":
+      return item.servingSize;
+    case "servings":
+      return item.servings;
+    case "totalServing":
+      return item.totalServing;
+    case "cost":
+      return item.cost;
+    default:
+      return 0;
+  }
+};
+
 const OptimisationResults = ({
   results,
   selectedFoods,
@@ -112,11 +134,6 @@ const OptimisationResults = ({
       window.innerWidth < 768 ? "cards" : "table",
     );
 
-  const [portionsSortConfig, setPortionsSortConfig] = useState<SortConfig>({
-    key: null,
-    direction: "ascending",
-  });
-
   const [openFoodLabel, setOpenFoodLabel] = useState<string | null>(null);
 
   const resultsRef = useRef<HTMLDivElement>(null);
@@ -130,26 +147,11 @@ const OptimisationResults = ({
     selectedFoods,
   );
 
-  const handlePortionsSort = (key: string) => {
-    setPortionsSortConfig((prev) => ({
-      key,
-      direction:
-        prev.key === key && prev.direction === "ascending"
-          ? "descending"
-          : "ascending",
-    }));
-  };
-
-  const getSortIcon = (key: string): string | null => {
-    if (portionsSortConfig.key !== key) return null;
-    return portionsSortConfig.direction === "ascending" ? " ↑" : " ↓";
-  };
-
-  const sortedPortionItems = sortItems(
-    nonZeroItems,
-    portionsSortConfig,
-    "portions",
-  );
+  const {
+    sortedItems: sortedPortionItems,
+    requestSort: handlePortionsSort,
+    getSortIcon,
+  } = useSortableData(nonZeroItems, getPortionSortValue);
 
   const overflowByNutrient = results.overflow_by_nutrient ?? {};
   const totalOverflow = results.total_overflow ?? 0;

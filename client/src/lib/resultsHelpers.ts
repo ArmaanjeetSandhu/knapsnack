@@ -92,52 +92,19 @@ export const calculateConsistentResults = (
   return { items, totals };
 };
 
-export const sortItems = <T extends ResultItem | NutrientRow>(
+export const sortByConfig = <T>(
   items: T[],
   config: SortConfig,
-  type: "portions" | "nutrients" = "portions",
+  getSortValue: (item: T, key: string) => string | number | null | undefined,
 ): T[] => {
-  if (!config.key) return items;
+  const key = config.key;
+  if (!key) return [...items];
 
   return [...items].sort((a, b) => {
-    let aValue: string | number | undefined;
-    let bValue: string | number | undefined;
+    const aValue = getSortValue(a, key);
+    const bValue = getSortValue(b, key);
 
-    if (type === "portions") {
-      const ai = a as unknown as ResultItem;
-      const bi = b as unknown as ResultItem;
-      if (config.key === "food") {
-        aValue = ai.food.toLowerCase();
-        bValue = bi.food.toLowerCase();
-      } else if (config.key === "servingSize") {
-        aValue = ai.servingSize;
-        bValue = bi.servingSize;
-      } else if (config.key === "servings") {
-        aValue = ai.servings;
-        bValue = bi.servings;
-      } else if (config.key === "totalServing") {
-        aValue = ai.totalServing;
-        bValue = bi.totalServing;
-      } else if (config.key === "cost") {
-        aValue = ai.cost;
-        bValue = bi.cost;
-      }
-    } else {
-      const ai = a as unknown as NutrientRow;
-      const bi = b as unknown as NutrientRow;
-      if (config.key === "nutrient") {
-        aValue = ai.name.toLowerCase();
-        bValue = bi.name.toLowerCase();
-      } else if (config.key === "amount") {
-        aValue = ai.value;
-        bValue = bi.value;
-      } else if (config.key === "unit") {
-        aValue = ai.unit.toLowerCase();
-        bValue = bi.unit.toLowerCase();
-      }
-    }
-
-    if (aValue === undefined || bValue === undefined) return 0;
+    if (aValue == null || bValue == null) return 0;
     if (aValue < bValue) return config.direction === "ascending" ? -1 : 1;
     if (aValue > bValue) return config.direction === "ascending" ? 1 : -1;
     return 0;

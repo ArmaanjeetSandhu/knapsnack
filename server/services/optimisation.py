@@ -5,15 +5,17 @@ Diet optimisation services.
 from __future__ import annotations
 
 from itertools import product
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import numpy.typing as npt
-import pandas as pd
 import pulp
 
 from server.config import NUTRIENT_MAP
 from server.utils.nutrient_utils import standardise_nutrient_bounds
+
+if TYPE_CHECKING:
+    import pandas as pd
 
 
 def analyse_feasibility(
@@ -270,7 +272,7 @@ def solve_optimisation_problem(
             >= nutrient_goals["fibre"]
         )
 
-    for nutrient in NUTRIENT_MAP.keys():
+    for nutrient in NUTRIENT_MAP:
         if nutrient not in nutrients:
             values = [(food["nutrients"].get(nutrient) or 0) for food in selected_foods]
 
@@ -288,7 +290,7 @@ def solve_optimisation_problem(
 
     if prob.status == pulp.LpStatusOptimal:
         return format_optimisation_result(
-            selected_foods, x, costs, nutrients, overflow_percentages
+            selected_foods, x, nutrients, overflow_percentages
         )
 
     return None
@@ -297,7 +299,6 @@ def solve_optimisation_problem(
 def format_optimisation_result(
     selected_foods: list[dict[str, Any]],
     x: list[pulp.LpVariable],
-    costs: npt.NDArray[np.float64],
     nutrients: list[str],
     overflow_percentages: tuple[int, ...],
 ) -> dict[str, Any]:
@@ -307,21 +308,11 @@ def format_optimisation_result(
 
     food_items = [food["description"] for food in selected_foods]
 
-    total_cost = servings * costs
-
-    nutrient_totals = {}
-    for nutrient in NUTRIENT_MAP.keys():
-        values = [(food["nutrients"].get(nutrient) or 0) for food in selected_foods]
-        nutrient_totals[nutrient] = float(np.sum(servings * values))
-
-    overflow_by_nutrient = dict(zip(nutrients, overflow_percentages))
+    overflow_by_nutrient = dict(zip(nutrients, overflow_percentages, strict=False))
 
     return {
         "food_items": food_items,
         "servings": servings.tolist(),
-        "total_cost": total_cost.tolist(),
-        "nutrient_totals": nutrient_totals,
-        "total_cost_sum": float(np.sum(total_cost)),
         "overflow_by_nutrient": overflow_by_nutrient,
         "total_overflow": sum(overflow_percentages),
     }
