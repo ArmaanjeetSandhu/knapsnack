@@ -52,14 +52,14 @@ def search_foods(
             if total_pages > 10:
                 total_pages = 10
 
-        for food in data.get("foods", []):
-            search_results.append(
-                {
-                    "fdcId": str(food.get("fdcId")),
-                    "description": food.get("description"),
-                    "nutrients": extract_nutrients(food.get("foodNutrients", [])),
-                }
-            )
+        search_results.extend(
+            {
+                "fdcId": str(food.get("fdcId")),
+                "description": food.get("description"),
+                "nutrients": extract_nutrients(food.get("foodNutrients", [])),
+            }
+            for food in data.get("foods", [])
+        )
 
         page_number += 1
 

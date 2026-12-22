@@ -1,4 +1,4 @@
-import Papa, { type ParseLocalConfig } from "papaparse";
+import Papa from "papaparse";
 
 import { processCSVData } from "../lib/csvParser";
 
@@ -6,9 +6,17 @@ import type { FoodItem } from "../services/api";
 
 type RawCsvRow = Record<string, string | undefined>;
 
+export interface CsvParseConfig {
+  header: boolean;
+  dynamicTyping: (field: string | number) => boolean;
+  skipEmptyLines: boolean;
+  complete: (results: Papa.ParseResult<RawCsvRow>) => void;
+  error: (error: Error) => void;
+}
+
 interface UseCsvImportReturn {
   handleFileDrop: (file: File | null | undefined) => void;
-  createParseConfig: (errorPrefix: string) => ParseLocalConfig<RawCsvRow, File>;
+  createParseConfig: (errorPrefix: string) => CsvParseConfig;
 }
 
 export const useCsvImport = (
@@ -21,9 +29,7 @@ export const useCsvImport = (
     else onImportError?.(result.error);
   };
 
-  const createParseConfig = (
-    errorPrefix: string,
-  ): ParseLocalConfig<RawCsvRow, File> => ({
+  const createParseConfig = (errorPrefix: string): CsvParseConfig => ({
     header: true,
     dynamicTyping: (field: string | number) => field !== "Food Item",
     skipEmptyLines: true,

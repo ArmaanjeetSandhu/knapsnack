@@ -5,15 +5,18 @@ Data access functions for nutrient databases.
 from __future__ import annotations
 
 import os
-from collections.abc import Callable
-from typing import Any, cast
+from functools import cache
+from typing import TYPE_CHECKING, Any, cast
 
 import pandas as pd
 
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
 from server.config import (
+    AGE_MIN,
     ELEMENTS_RDA_EXCLUDE,
     ELEMENTS_UL_EXCLUDE,
-    EXCLUDED_AGE_GROUPS,
     MACROS_RDA_EXCLUDE,
     NUTRIENT_DB_PATH,
     VITAMINS_RDA_EXCLUDE,
@@ -25,22 +28,16 @@ TOTAL_WATER_COL = "Total Water (L)"
 MAGNESIUM_COL = "Magnesium (mg)"
 
 
-def remove_excluded_age_groups(df: pd.DataFrame) -> pd.DataFrame:
-    """
-    Remove rows for excluded age groups from the dataframe.
-
-    Args:
-        df: DataFrame containing nutrient data with a 'Life-Stage Group' column
-
-    Returns:
-        DataFrame with excluded age groups removed
-    """
-    df_any = cast("Any", df)
-    raw_mask = df_any[LIFE_STAGE_GROUP_COL].str.contains(
-        "|".join(EXCLUDED_AGE_GROUPS), na=False
-    )
-    mask = cast("pd.Series[bool]", raw_mask)
-    return df[~mask]
+@cache
+def _load_nutrient_data(
+    filename: str, columns_to_drop: tuple[str, ...]
+) -> pd.DataFrame:
+    """Read and process a nutrient CSV once, caching the result."""
+    pd_any: Any = pd
+    df = pd_any.read_csv(os.path.join(NUTRIENT_DB_PATH, filename)).replace("ND", None)
+    if columns_to_drop:
+        df.drop(columns=list(columns_to_drop), inplace=True)
+    return cast("pd.DataFrame", df)
 
 
 def load_process_nutrient_data(
@@ -49,6 +46,9 @@ def load_process_nutrient_data(
     """
     Load and process a nutrient dataframe with standard processing.
 
+    The CSV is read only once per filename/column combination; later calls
+    return a copy of the cached frame.
+
     Args:
         filename: CSV filename in the nutrient database directory
         columns_to_drop: List of column names to drop
@@ -56,11 +56,7 @@ def load_process_nutrient_data(
     Returns:
         Processed DataFrame
     """
-    pd_any: Any = pd
-    df = pd_any.read_csv(os.path.join(NUTRIENT_DB_PATH, filename)).replace("ND", None)
-    if columns_to_drop:
-        df.drop(columns=columns_to_drop, inplace=True)
-    return remove_excluded_age_groups(df)
+    return _load_nutrient_data(filename, tuple(columns_to_drop)).copy()
 
 
 def get_age_group(age: int, gender: str) -> str:
@@ -73,22 +69,20 @@ def get_age_group(age: int, gender: str) -> str:
 
     Returns:
         Age group string used in nutrient databases
+
+    Raises:
+        ValueError: If age is below AGE_MIN
     """
+    if age < AGE_MIN:
+        raise ValueError(f"Age must be at least {AGE_MIN}")
+
     gender_prefix = "Males" if gender.lower() == "m" else "Females"
 
-    if age <= 3:
-        return "Children 1-3 y"
-    if 4 <= age <= 8:
-        return "Children 4-8 y"
-    if 9 <= age <= 13:
-        return f"{gender_prefix} 9-13 y"
-    if 14 <= age <= 18:
-        return f"{gender_prefix} 14-18 y"
-    if 19 <= age <= 30:
+    if age <= 30:
         return f"{gender_prefix} 19-30 y"
-    if 31 <= age <= 50:
+    if age <= 50:
         return f"{gender_prefix} 31-50 y"
-    if 51 <= age <= 70:
+    if age <= 70:
         return f"{gender_prefix} 51-70 y"
     return f"{gender_prefix} > 70 y"
 

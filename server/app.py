@@ -7,7 +7,6 @@ import os
 import smtplib
 import sys
 from email.message import EmailMessage
-from typing import Union
 
 import numpy as np
 import requests
@@ -82,7 +81,7 @@ app.config["COMPRESS_MIMETYPES"] = [
 ]
 Compress(app)
 
-ResponseType = Union[Response, tuple[Response, int], tuple[str, int]]
+ResponseType = Response | tuple[Response, int] | tuple[str, int]
 ERR_NO_JSON = "No JSON data provided or Content-Type not set to application/json"
 
 
@@ -139,15 +138,15 @@ def search_food_api() -> ResponseType:
         if not api_key:
             return create_error_response("No API key provided")
 
-        app.logger.info(f"Searching for food: {search_term}")
+        app.logger.info("Searching for food: %s", search_term)
         search_results = search_foods(api_key, search_term, API_ENDPOINT)
 
         return jsonify({"results": search_results})
-    except requests.exceptions.RequestException as e:
-        app.logger.exception(f"API request failed: {e!s}")
+    except requests.exceptions.RequestException:
+        app.logger.exception("API request failed")
         return create_error_response("API request failed", status_code=500)
-    except Exception as e:
-        app.logger.exception(f"An error occurred: {e!s}")
+    except Exception:
+        app.logger.exception("An error occurred")
         return create_error_response("An internal error has occurred", status_code=500)
 
 
@@ -156,7 +155,7 @@ def calculate_api() -> ResponseType:
     """Calculate nutritional requirements based on user parameters."""
     try:
         data = request.json
-        app.logger.debug(f"Received calculation request with data: {data}")
+        app.logger.debug("Received calculation request with data: %s", data)
 
         if data is None:
             return create_error_response(ERR_NO_JSON)
@@ -191,17 +190,17 @@ def calculate_api() -> ResponseType:
             smoking_status,
         )
 
-        app.logger.debug(f"Calculation result: {result}")
+        app.logger.debug("Calculation result: %s", result)
         return jsonify(result)
 
     except KeyError as e:
-        app.logger.exception(f"Missing required field: {e!s}")
+        app.logger.exception("Missing required field")
         return create_error_response(f"A required field is missing: {e!s}")
     except ValueError as e:
-        app.logger.exception(f"Invalid value: {e!s}")
+        app.logger.exception("Invalid value")
         return create_error_response(f"An invalid value was provided: {e!s}")
-    except Exception as e:
-        app.logger.exception(f"Error occurred: {e!s}")
+    except Exception:
+        app.logger.exception("Error occurred")
         return create_error_response(
             "An internal server error has occurred.", status_code=500
         )
@@ -285,7 +284,10 @@ def optimise_api() -> ResponseType:
             return jsonify(
                 {
                     "success": False,
-                    "message": "Diet optimisation is not feasible with the selected foods and nutrient goals.",
+                    "message": (
+                        "Diet optimisation is not feasible with the selected foods "
+                        "and nutrient goals."
+                    ),
                     "feasibilityAnalysis": feasibility_analysis,
                 }
             )
@@ -306,15 +308,16 @@ def optimise_api() -> ResponseType:
         return jsonify(
             {
                 "success": False,
-                "message": "Optimisation failed! No feasible solution found even with maximum allowed nutrient flexibility.",
+                "message": (
+                    "Optimisation failed! No feasible solution found even with "
+                    "maximum allowed nutrient flexibility."
+                ),
                 "feasibilityAnalysis": feasibility_analysis,
             }
         )
 
-    except Exception as e:
-        app.logger.exception(
-            f"Error occurred during optimisation: {e!s}", exc_info=True
-        )
+    except Exception:
+        app.logger.exception("Error occurred during optimisation")
         return create_error_response(
             "An internal error has occurred. Please try again later.", status_code=500
         )
@@ -357,8 +360,8 @@ def feedback_api() -> ResponseType:
 
         return jsonify({"success": True, "message": "Feedback sent successfully."})
 
-    except Exception as e:
-        app.logger.exception(f"Failed to send feedback email: {e!s}", exc_info=True)
+    except Exception:
+        app.logger.exception("Failed to send feedback email")
         return create_error_response(
             "An internal error has occurred while sending feedback", status_code=500
         )

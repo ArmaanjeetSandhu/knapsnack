@@ -4,9 +4,10 @@ Services for nutritional calculations.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import pandas as pd
+if TYPE_CHECKING:
+    import pandas as pd
 
 from server.data.nutrient_data import get_nutrient_bounds
 from server.utils.nutrient_utils import (
@@ -135,8 +136,9 @@ def adjust_nutrient_bounds(
 
     if smoking_status == "yes":
         vitamin_c_key = "Vitamin C (mg)"
-        if vitamin_c_key in lower_bounds:
-            if not custom_lower_bounds or vitamin_c_key not in custom_lower_bounds:
-                lower_bounds[vitamin_c_key] = float(lower_bounds[vitamin_c_key]) + 35.0
+        if vitamin_c_key in lower_bounds and (
+            not custom_lower_bounds or vitamin_c_key not in custom_lower_bounds
+        ):
+            lower_bounds[vitamin_c_key] = float(lower_bounds[vitamin_c_key]) + 35.0
 
     return lower_bounds, upper_bounds

@@ -92,7 +92,7 @@ def extract_nutrients(nutrients_data: list[dict[str, Any]]) -> dict[str, float]:
             value = nutrient.get("value", 0)
             if value is not None:
                 result[our_name] = float(value)
-    for our_name in NUTRIENT_MAP.keys():
+    for our_name in NUTRIENT_MAP:
         if our_name not in result:
             result[our_name] = 0.0
     return result

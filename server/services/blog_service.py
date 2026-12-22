@@ -1,8 +1,9 @@
 import re
 from datetime import datetime
-from typing import Any, cast
+from typing import Any
 
 import contentful
+from contentful.resource import FieldsResource, Resource
 
 from server.config import (
     CONTENTFUL_ACCESS_TOKEN,
@@ -23,27 +24,10 @@ def _get_client() -> Any | None:
     global _client
     if _client is None:
         try:
-            contentful_module = cast("Any", contentful)
-            _client = contentful_module.Client(
-                CONTENTFUL_SPACE_ID, CONTENTFUL_ACCESS_TOKEN
-            )
+            _client = contentful.Client(CONTENTFUL_SPACE_ID, CONTENTFUL_ACCESS_TOKEN)
         except Exception as e:
             print(f"Failed to initialise Contentful client: {e}")
     return _client
-
-
-def _as_list(val: Any) -> list[Any]:
-    """Helper to erase 'Unknown' types for Pyright without triggering Mypy's redundant
-    cast.
-    """
-    return cast("list[Any]", val)
-
-
-def _as_dict(val: Any) -> dict[str, Any]:
-    """Helper to erase 'Unknown' types for Pyright without triggering Mypy's redundant
-    cast.
-    """
-    return cast("dict[str, Any]", val)
 
 
 def normalise_contentful_data(data: Any) -> Any:
@@ -51,26 +35,19 @@ def normalise_contentful_data(data: Any) -> Any:
     into JSON-serialisable dictionaries and strings.
     """
     if isinstance(data, list):
-        return [normalise_contentful_data(item) for item in _as_list(data)]
+        return [normalise_contentful_data(item) for item in data]
 
     if isinstance(data, dict):
-        return {k: normalise_contentful_data(v) for k, v in _as_dict(data).items()}
+        return {k: normalise_contentful_data(v) for k, v in data.items()}
 
-    if hasattr(data, "sys"):
-        serialised = {"sys": normalise_contentful_data(data.sys)}
+    if isinstance(data, FieldsResource):
+        return {
+            "sys": normalise_contentful_data(data.sys),
+            "fields": normalise_contentful_data(data.fields()),
+        }
 
-        if hasattr(data, "fields"):
-            try:
-                if callable(data.fields):
-                    fields_data = data.fields()
-                else:
-                    fields_data = data.fields
-
-                serialised["fields"] = normalise_contentful_data(fields_data)
-            except Exception:
-                pass
-
-        return serialised
+    if isinstance(data, Resource):
+        return {"sys": normalise_contentful_data(data.sys)}
 
     if isinstance(data, datetime):
         return data.isoformat()
@@ -93,17 +70,14 @@ def extract_first_image(content: Any) -> str | None:
         return None
 
     if isinstance(content, dict):
-        content_dict = _as_dict(content)
-
-        if content_dict.get("nodeType") == "embedded-asset-block":
+        if content.get("nodeType") == "embedded-asset-block":
             try:
-                data_dict = _as_dict(content_dict.get("data", {}))
+                data_dict = content.get("data", {})
                 target = data_dict.get("target", {})
 
                 if isinstance(target, dict):
-                    target_dict = _as_dict(target)
-                    fields = _as_dict(target_dict.get("fields", {}))
-                    file_data = _as_dict(fields.get("file", {}))
+                    fields = target.get("fields", {})
+                    file_data = fields.get("file", {})
 
                     asset_url: str | None = (
                         file_data.get("url")
@@ -118,9 +92,9 @@ def extract_first_image(content: Any) -> str | None:
             except (AttributeError, KeyError, TypeError):
                 pass
 
-        content_list = content_dict.get("content", [])
+        content_list = content.get("content", [])
         if isinstance(content_list, list):
-            for node in _as_list(content_list):
+            for node in content_list:
                 url = extract_first_image(node)
                 if url:
                     return url
@@ -134,38 +108,30 @@ def get_all_posts() -> list[dict[str, Any]] | None:
     if not client:
         return None
     try:
-        entries = cast(
-            "list[Any]",
-            client.entries(
-                {
-                    "content_type": CONTENTFUL_CONTENT_TYPE_ID,
-                    "order": "-sys.createdAt",
-                }
-            ),
+        entries: list[Any] = client.entries(
+            {
+                "content_type": CONTENTFUL_CONTENT_TYPE_ID,
+                "order": "-sys.createdAt",
+            }
         )
 
         posts: list[dict[str, Any]] = []
         for entry in entries:
-            fields = entry.fields() if callable(entry.fields) else entry.fields
+            fields = entry.fields()
 
-            if not isinstance(fields, dict):
-                continue
-
-            fields_dict = _as_dict(fields)
-
-            raw_content = fields_dict.get("content")
+            raw_content = fields.get("content")
             normalised_content = normalise_contentful_data(raw_content)
             thumbnail_url = extract_first_image(normalised_content)
 
             posts.append(
                 {
                     "id": entry.id,
-                    "title": fields_dict.get("title"),
-                    "slug": fields_dict.get("slug"),
-                    "summary": fields_dict.get("summary"),
+                    "title": fields.get("title"),
+                    "slug": fields.get("slug"),
+                    "summary": fields.get("summary"),
                     "thumbnail": thumbnail_url,
                     "published_date": normalise_contentful_data(
-                        entry.sys.get("created_at") if hasattr(entry, "sys") else None
+                        entry.sys.get("created_at")
                     ),
                 }
             )
@@ -182,38 +148,26 @@ def get_post_by_slug(slug: str) -> dict[str, Any] | None:
     if not client:
         return None
     try:
-        entries = cast(
-            "list[Any]",
-            client.entries(
-                {
-                    "content_type": CONTENTFUL_CONTENT_TYPE_ID,
-                    "fields.slug": slug,
-                    "limit": 1,
-                }
-            ),
+        entries: list[Any] = client.entries(
+            {
+                "content_type": CONTENTFUL_CONTENT_TYPE_ID,
+                "fields.slug": slug,
+                "limit": 1,
+            }
         )
         if not entries:
             return None
 
         entry = entries[0]
 
-        raw_fields = entry.fields() if callable(entry.fields) else entry.fields
-
-        if not isinstance(raw_fields, dict):
-            return None
-
-        fields_dict = _as_dict(raw_fields)
+        fields = entry.fields()
 
         return {
             "id": entry.id,
-            "title": fields_dict.get("title"),
-            "slug": fields_dict.get("slug"),
-            "content": normalise_contentful_data(fields_dict.get("content")),
-            "published_date": (
-                normalise_contentful_data(entry.sys.get("created_at"))
-                if hasattr(entry, "sys") and hasattr(entry.sys, "get")
-                else None
-            ),
+            "title": fields.get("title"),
+            "slug": fields.get("slug"),
+            "content": normalise_contentful_data(fields.get("content")),
+            "published_date": normalise_contentful_data(entry.sys.get("created_at")),
         }
     except Exception as e:
         print(f"Error fetching post '{slug}' from Contentful: {e}")

@@ -57,17 +57,6 @@ NUTRIENT_MAP = {
     "Water (mL)": "Water",
 }
 
-EXCLUDED_AGE_GROUPS = [
-    "Infants",
-    "Children",
-    "Lactation",
-    "Pregnancy",
-    "Males 9-13 y",
-    "Males 14-18 y",
-    "Females 9-13 y",
-    "Females 14-18 y",
-]
-
 VITAMINS_RDA_EXCLUDE = ["Biotin (µg)", "Vitamin D (µg)", "Vitamin B12 (µg)"]
 VITAMINS_UL_EXCLUDE = ["Vitamin D (µg)"]
 ELEMENTS_RDA_EXCLUDE = [
@@ -111,7 +100,8 @@ CONTENT_SECURITY_POLICY = (
     "default-src 'self'; "
     "script-src 'self' 'unsafe-inline'; "
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-    "img-src 'self' data: https://*.ctfassets.net https://img.buymeacoffee.com https://press.uchicago.edu; "
+    "img-src 'self' data: https://*.ctfassets.net "
+    "https://img.buymeacoffee.com https://press.uchicago.edu; "
     "font-src 'self' https://fonts.gstatic.com; "
     "connect-src 'self' https://api.nal.usda.gov; "
     "media-src 'self'; "

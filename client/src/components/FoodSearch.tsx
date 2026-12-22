@@ -19,7 +19,7 @@ import {
   CardTitle,
 } from "../components/ui/card";
 import { Input } from "../components/ui/input";
-import { processCSVData } from "../lib/csvParser";
+import { useCsvImport } from "../hooks/useCsvImport";
 import api from "../services/api";
 
 import NotificationToast from "./common/NotificationToast";
@@ -74,8 +74,6 @@ interface FoodSearchProps {
   selectedFoodIds: Array<string | number>;
 }
 
-type RawCsvRow = Record<string, string | undefined>;
-
 const USDA_API_KEY_PATTERN = /^[A-Za-z0-9]{40}$/;
 
 const isValidApiKey = (key: string): boolean =>
@@ -104,20 +102,10 @@ const FoodSearch = ({
   const searchResultsRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
-  const handleParseComplete = (results: Papa.ParseResult<RawCsvRow>) => {
-    const result = processCSVData(results);
-    if (result.success) {
-      onFoodsImport(result.data);
-      setSearchError(null);
-    } else setSearchError(result.error);
-  };
-
-  const createParseConfig = () => ({
-    header: true,
-    dynamicTyping: (field: string | number) => field !== "Food Item",
-    skipEmptyLines: true,
-    complete: handleParseComplete,
-  });
+  const { handleFileDrop, createParseConfig } = useCsvImport(
+    onFoodsImport,
+    setSearchError,
+  );
 
   const handleApiKeyChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const newKey = e.target.value;
@@ -173,11 +161,8 @@ const FoodSearch = ({
     const file = event.target.files?.[0];
     if (!file) return;
 
-    Papa.parse<RawCsvRow>(file, {
-      ...createParseConfig(),
-      error: (error: Error) =>
-        setSearchError(`Error reading file: ${error.message}`),
-    } as Papa.ParseLocalConfig<RawCsvRow, File>);
+    setSearchError(null);
+    handleFileDrop(file);
 
     event.target.value = "";
   };
@@ -190,7 +175,7 @@ const FoodSearch = ({
       if (!response.ok)
         throw new Error(`Failed to fetch sample diet (${response.status})`);
       const csvText = await response.text();
-      Papa.parse<RawCsvRow>(csvText, createParseConfig());
+      Papa.parse(csvText, createParseConfig("Error parsing sample diet"));
     } catch (error) {
       setSearchError(error instanceof Error ? error.message : "Unknown error");
     } finally {
