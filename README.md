@@ -104,7 +104,7 @@ This creates a dual-objective optimisation problem:
 - minimising the total cost of the diet, and
 - minimising deviations from your target macronutrient values.
 
-Knap<span style="color:#1463eb">[Snack]</span> solves this using a systematic grid search approach that explores combinations of allowable deviations, prioritising solutions that stay closest to your nutritional targets while still finding feasible, cost-effective meal plans.
+Knap<span style="color:#1463eb">[Snack]</span> solves this in two steps. It first finds the smallest total deviation $\delta_p + \delta_c + \delta_f$ (in whole percentages) for which a valid meal plan exists, preferring a lower fat deviation, then a lower carbohydrate deviation, when several splits tie. It then holds those deviations fixed and finds the cheapest plan.
 
 #### Servings
 

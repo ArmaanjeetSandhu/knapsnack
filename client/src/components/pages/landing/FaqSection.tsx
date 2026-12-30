@@ -75,7 +75,7 @@ const faqs = [
       </h4>,
       "Because macronutrients lack the well-defined toxicity thresholds that some micronutrients have, there is no natural hard ceiling for them the way there is for, say, <acc>vitamin A</acc>. <m>But leaving macronutrients completely unbounded can cause the optimiser to overshoot your targets dramatically,</m> throwing off your intended ratios and pushing your total intake higher than planned.",
       "To handle this, Knap<acc>[Snack]</acc> allows each macronutrient to land anywhere between its floor and a small percentage above its target — between <acc>0%</acc> and <acc>10%</acc> over. This gives the optimiser <m>just enough flexibility to find feasible solutions</m> while keeping the results close to what you asked for.",
-      "Because cost-minimisation and macro-accuracy are both goals, Knap<acc>[Snack]</acc> systematically explores combinations of those allowable deviation percentages, <m>prioritising solutions that stay as close to your targets as possible while still being cost-effective.</m>",
+      "Because cost-minimisation and macro-accuracy are both goals, Knap<acc>[Snack]</acc> first finds the smallest total deviation that makes a meal plan possible, <m>then picks the cheapest plan at that level.</m>",
       <h4
         key="controlling-portions"
         className="text-foreground mt-8 mb-2 text-2xl leading-[0.9] font-black tracking-tighter transition-colors duration-300 sm:text-[1.75rem]"

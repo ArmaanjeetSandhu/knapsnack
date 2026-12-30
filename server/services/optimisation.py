@@ -4,7 +4,6 @@ Diet optimisation services.
 
 from __future__ import annotations
 
-from itertools import product
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -15,7 +14,11 @@ from server.config import NUTRIENT_MAP
 from server.utils.nutrient_utils import standardise_nutrient_bounds
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     import pandas as pd
+
+MAX_OVERFLOW = 10
 
 
 def analyse_feasibility(
@@ -179,28 +182,58 @@ def optimise_diet(
     lower_bounds: pd.Series[float] | dict[str, float],
     upper_bounds: pd.Series[float] | dict[str, float],
 ) -> dict[str, Any] | None:
-    """Find optimal diet by trying different overflow percentages."""
-    overflow_percentages = range(11)
-    nutrients = ["protein", "carbohydrate", "fats"]
+    """Find the cheapest diet at the smallest overflow that is feasible."""
+    overflow = find_minimum_overflow(
+        selected_foods,
+        max_servings,
+        nutrient_goals,
+        lower_bounds,
+        upper_bounds,
+    )
+    if overflow is None:
+        return None
 
-    all_combinations = product(overflow_percentages, repeat=len(nutrients))
-    sorted_combinations = sorted(all_combinations, key=sum)
+    return solve_optimisation_problem(
+        selected_foods,
+        costs,
+        max_servings,
+        nutrient_goals,
+        lower_bounds,
+        upper_bounds,
+        overflow,
+    )
 
-    for combo in sorted_combinations:
-        result = solve_optimisation_problem(
-            selected_foods,
-            costs,
-            max_servings,
-            nutrient_goals,
-            lower_bounds,
-            upper_bounds,
-            combo,
-        )
 
-        if result:
-            return result
+def find_minimum_overflow(
+    selected_foods: list[dict[str, Any]],
+    max_servings: list[float],
+    nutrient_goals: dict[str, Any],
+    lower_bounds: pd.Series[float] | dict[str, float],
+    upper_bounds: pd.Series[float] | dict[str, float],
+) -> tuple[int, ...] | None:
+    """Smallest total overflow, ties broken by fats then carbohydrate."""
+    overflow = [
+        pulp.LpVariable(f"overflow_{i}", 0, MAX_OVERFLOW, cat=pulp.LpInteger)
+        for i in range(3)
+    ]
+    prob, _ = build_problem(
+        selected_foods,
+        max_servings,
+        nutrient_goals,
+        lower_bounds,
+        upper_bounds,
+        overflow,
+    )
 
-    return None
+    base = MAX_OVERFLOW + 1
+    _protein, carbohydrate, fats = overflow
+    prob.setObjective(base**2 * pulp.lpSum(overflow) + base * fats + carbohydrate)
+    prob.solve(pulp.PULP_CBC_CMD(msg=False))
+
+    if prob.status != pulp.LpStatusOptimal:
+        return None
+
+    return tuple(round(var.value() or 0) for var in overflow)
 
 
 def solve_optimisation_problem(
@@ -213,6 +246,34 @@ def solve_optimisation_problem(
     overflow_percentages: tuple[int, ...],
 ) -> dict[str, Any] | None:
     """Solve the diet optimisation problem with the given parameters."""
+    prob, x = build_problem(
+        selected_foods,
+        max_servings,
+        nutrient_goals,
+        lower_bounds,
+        upper_bounds,
+        overflow_percentages,
+    )
+    prob.setObjective(pulp.lpSum([costs[i] * x[i] for i in range(len(x))]))
+    prob.solve(pulp.PULP_CBC_CMD(msg=False))
+
+    if prob.status == pulp.LpStatusOptimal:
+        return format_optimisation_result(
+            selected_foods, x, ["protein", "carbohydrate", "fats"], overflow_percentages
+        )
+
+    return None
+
+
+def build_problem(
+    selected_foods: list[dict[str, Any]],
+    max_servings: list[float],
+    nutrient_goals: dict[str, Any],
+    lower_bounds: pd.Series[float] | dict[str, float],
+    upper_bounds: pd.Series[float] | dict[str, float],
+    overflow_percentages: Sequence[int | pulp.LpVariable],
+) -> tuple[pulp.LpProblem, list[pulp.LpVariable]]:
+    """Build the constraints; overflow may be fixed numbers or variables."""
     lower_bounds_dict, upper_bounds_dict = standardise_nutrient_bounds(
         lower_bounds, upper_bounds
     )
@@ -231,8 +292,6 @@ def solve_optimisation_problem(
         x.append(var)
 
     y = [pulp.LpVariable(f"y_{i}", cat=pulp.LpBinary) for i in range(num_foods)]
-
-    prob += pulp.lpSum([costs[i] * x[i] for i in range(num_foods)])
 
     for i in range(num_foods):
         prob += x[i] <= max_servings[i] * y[i]
@@ -286,14 +345,7 @@ def solve_optimisation_problem(
                     [values[j] * x[j] for j in range(num_foods)]
                 ) <= float(upper_bounds_dict[nutrient])
 
-    prob.solve(pulp.PULP_CBC_CMD(msg=False))
-
-    if prob.status == pulp.LpStatusOptimal:
-        return format_optimisation_result(
-            selected_foods, x, nutrients, overflow_percentages
-        )
-
-    return None
+    return prob, x
 
 
 def format_optimisation_result(
